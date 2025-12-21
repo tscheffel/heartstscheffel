@@ -142,11 +142,14 @@ function (dojo, declare, gamegui, counter, BgaAnimations, BgaCards) {  // IMPORT
                 document.getElementById("myhand")
             );
             
-            // add two cards into the hand stock just for testing
-            this.handStock.addCards([
-                { id: 1, type: 2, type_arg: 4 }, // 4 of hearts
-                { id: 2, type: 3, type_arg: 11 }, // Jack of clubs
-            ]); 
+            // testing only: add two cards into the hand stock just for testing
+            // this.handStock.addCards([
+            //     { id: 1, type: 2, type_arg: 4 }, // 4 of hearts
+            //     { id: 2, type: 3, type_arg: 11 }, // Jack of clubs
+            // ]); 
+
+            // Cards in player's hand
+            this.handStock.addCards(Array.from(Object.values(this.gamedatas.hand)));
 
             // map stocks
             this.tableauStocks = [];
@@ -158,14 +161,25 @@ function (dojo, declare, gamegui, counter, BgaAnimations, BgaCards) {  // IMPORT
                 );
 
                 this.handStock.setSelectionMode("single");
+
+                // testing only
+                // this.handStock.onCardClick = (card) => {
+                //     alert("boom!");
+                // };
+
+                // card click handler
                 this.handStock.onCardClick = (card) => {
-                    alert("boom!");
+                    this.onCardClick(card);
                 };
                 
                 // TODO: fix tableauStocks
-                this.tableauStocks[player.id].addCards([
-                    { id: index + 10, type: index + 1, type_arg: index + 2 },
-                ]);
+
+                // Cards played on table
+                for (i in this.gamedatas.cardsontable) {
+                    var card = this.gamedatas.cardsontable[i];
+                    var player_id = card.location_arg;
+                    this.tableauStocks[player_id].addCards([card]);
+                }
             });
 
             // Setup game notifications to handle (see "setupNotifications" method below)
@@ -233,27 +247,16 @@ function (dojo, declare, gamegui, counter, BgaAnimations, BgaCards) {  // IMPORT
         // onUpdateActionButtons: in this method you can manage "action buttons" that are displayed in the
         //                        action status bar (ie: the HTML links in the status bar).
         //        
-        onUpdateActionButtons: function( stateName, args )
-        {
-            console.log( 'onUpdateActionButtons: '+stateName, args );
-                      
-            if( this.isCurrentPlayerActive() )
-            {            
-                switch( stateName )
-                {
-                 case 'PlayerTurn':    
-                    const playableCardsIds = args.playableCardsIds; // returned by the argPlayerTurn
+        onUpdateActionButtons: function (stateName, args) {
+            console.log("onUpdateActionButtons: " + stateName, args);
 
-                    // Add test action buttons in the action status bar, simulating a card click:
-                    playableCardsIds.forEach(
-                        cardId => this.statusBar.addActionButton(_('Play card with id ${card_id}').replace('${card_id}', cardId), () => this.onCardClick(cardId))
-                    ); 
-
-                    this.statusBar.addActionButton(_('Pass'), () => this.actions.performAction("actPass"), { color: 'secondary' }); 
+            if (this.isCurrentPlayerActive()) {
+                switch (stateName) {
+                case "playerTurn":
                     break;
                 }
             }
-        },        
+        },
 
         ///////////////////////////////////////////////////
         //// Utility methods
@@ -282,17 +285,24 @@ function (dojo, declare, gamegui, counter, BgaAnimations, BgaCards) {  // IMPORT
         
         // Example:
         
-        onCardClick: function( card_id )
-        {
-            console.log( 'onCardClick', card_id );
-
-            this.actions.performAction("actPlayCard", { 
-                card_id,
-            }).then(() =>  {                
-                // What to do after the server call if it succeeded
-                // (most of the time, nothing, as the game will react to notifs / change of state instead)
-            });        
-        },    
+        onCardClick: function (card) {
+            console.log("onCardClick", card);
+            if (!card) return; // hmm
+            switch (this.gamedatas.gamestate.name) {
+                case "PlayerTurn":
+                    // Can play a card
+                    this.bgaPerformAction("actPlayCard", {
+                        cardId: card.id, // this corresponds to the argument name in php, so it needs to be exactly the same
+                    });
+                    break;
+                case "GiveCards":
+                    // Can give cards TODO
+                    break;
+                default:
+                    this.handStock.unselectAll();
+                    break;
+            }
+        },
 
         
         ///////////////////////////////////////////////////
@@ -316,6 +326,30 @@ function (dojo, declare, gamegui, counter, BgaAnimations, BgaCards) {  // IMPORT
         },  
         
         // TODO: from this point and below, you can write your game notifications handling methods
+
+        notif_newHand: function (args) {
+            // We received a new full hand of 13 cards.
+            this.handStock.removeAll();
+            this.handStock.addCards(Array.from(Object.values(args.hand)));
+        },
+
+        notif_playCard: function (args) {
+            // Play a card on the table
+            this.tableauStocks[args.player_id].addCards([args.card]);
+        },
+        
+        notif_trickWin: async function () {
+            // We do nothing here (just wait in order players can view the 4 cards played before they're gone)
+        },
+
+        notif_giveAllCardsToPlayer: async function (args) {
+            // Move all cards on table to given table, then destroy them
+            const winner_id = args.player_id;
+
+            await this.tableauStocks[winner_id].addCards(Array.from(Object.values(args.cards)));
+
+            // TODO: cards has to dissapear after
+        },
         
         /*
         Example:

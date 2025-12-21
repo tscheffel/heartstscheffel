@@ -96,6 +96,11 @@
   height: var(--h-tableau-height);
 }
 
+/* This uses tilda operator that targets the sibling, which is essentially all cards except the first one. */
+.playertable .ha-card ~ .ha-card {
+    margin-left: calc(var(--h-card-width) * -0.8);
+}
+
 .playertable_0 {
   top: 0px;
   left: 50%;
